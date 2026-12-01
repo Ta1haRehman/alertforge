@@ -1,5 +1,50 @@
 [
   {
+    "slug": "as-rep-roasting",
+    "title": "AS-REP Roasting",
+    "id": "T1558.004",
+    "category": "active-directory",
+    "tactic": "Credential Access",
+    "difficulty": "intermediate",
+    "artifactSource": "Windows Security Event Log"
+  },
+  {
+    "slug": "byovd-edr-kill",
+    "title": "BYOVD / EDR-Kill",
+    "id": "T1562.001",
+    "category": "host",
+    "tactic": "Defense Evasion",
+    "difficulty": "advanced",
+    "artifactSource": "Sysmon / EDR telemetry"
+  },
+  {
+    "slug": "deauthentication-flood",
+    "title": "Deauthentication Flood",
+    "id": "T1498",
+    "category": "wireless",
+    "tactic": "Impact",
+    "difficulty": "beginner",
+    "artifactSource": "802.11 radio capture (monitor mode) / WIDS"
+  },
+  {
+    "slug": "dns-tunnelling",
+    "title": "DNS Tunnelling",
+    "id": "T1572",
+    "category": "network",
+    "tactic": "Command and Control",
+    "difficulty": "intermediate",
+    "artifactSource": "DNS logs (Zeek dns.log / resolver query logs)"
+  },
+  {
+    "slug": "evil-twin",
+    "title": "Evil Twin / Rogue AP",
+    "id": "T1557",
+    "category": "wireless",
+    "tactic": "Credential Access",
+    "difficulty": "intermediate",
+    "artifactSource": "802.11 radio capture (monitor mode) / WIDS"
+  },
+  {
     "slug": "kerberoasting",
     "title": "Kerberoasting",
     "id": "T1558.003",
@@ -7,5 +52,41 @@
     "tactic": "Credential Access",
     "difficulty": "intermediate",
     "artifactSource": "Windows Security Event Log"
+  },
+  {
+    "slug": "llmnr-nbtns-poisoning",
+    "title": "LLMNR / NBT-NS / mDNS Poisoning",
+    "id": "T1557.001",
+    "category": "network",
+    "tactic": "Credential Access",
+    "difficulty": "beginner",
+    "artifactSource": "Network traffic (Zeek dns.log / packet capture)"
+  },
+  {
+    "slug": "pass-the-hash",
+    "title": "Pass-the-Hash",
+    "id": "T1550.002",
+    "category": "active-directory",
+    "tactic": "Lateral Movement",
+    "difficulty": "intermediate",
+    "artifactSource": "Windows Security Event Log"
+  },
+  {
+    "slug": "wpa2-handshake-crack",
+    "title": "WPA2 Handshake Capture & Offline Crack",
+    "id": "T1110.002",
+    "category": "wireless",
+    "tactic": "Credential Access",
+    "difficulty": "beginner",
+    "artifactSource": "802.11 radio capture (monitor mode)"
+  },
+  {
+    "slug": "wps-pin-attack",
+    "title": "WPS PIN / Pixie-Dust Attack",
+    "id": "T1110",
+    "category": "wireless",
+    "tactic": "Credential Access",
+    "difficulty": "beginner",
+    "artifactSource": "802.11 radio capture (monitor mode) / router logs"
   }
 ]

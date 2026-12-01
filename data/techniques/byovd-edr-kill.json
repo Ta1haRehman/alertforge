@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "T1562.001",
+  "slug": "byovd-edr-kill",
+  "title": "BYOVD / EDR-Kill",
+  "category": "host",
+  "difficulty": "advanced",
+  "orgId": null,
+  "attack": {
+    "tactic": "Defense Evasion",
+    "tacticId": "TA0005",
+    "attackUrl": "https://attack.mitre.org/techniques/T1562/001/",
+    "summary": "'Bring Your Own Vulnerable Driver.' Windows only loads kernel drivers that are properly signed, so an attacker who already has admin rights drops a driver that is legitimately signed but has a known vulnerability. Once it's loaded, they abuse its flaw to run actions in the kernel, where they can terminate or blind EDR and anti-virus processes. Ransomware operators often do this just before encrypting.",
+    "commandNote": "Defensive study only. No command is shown for this technique — AlertForge covers the trace and the fix, not the tooling."
+  },
+  "artifact": {
+    "source": "Sysmon / EDR telemetry",
+    "primaryEvent": "Sysmon Event 6 (Driver loaded)",
+    "keyFields": [
+      { "field": "ImageLoaded", "value": "%TEMP%\\…\\<driver>.sys or %APPDATA%\\…", "whyItMatters": "Legitimate drivers are installed under C:\\Windows\\System32\\drivers. A kernel driver loaded from a user-writable folder is a strong anomaly." },
+      { "field": "Hashes", "value": "<SHA256>", "whyItMatters": "Can be matched against known-vulnerable driver lists (e.g. the community LOLDrivers project or Microsoft's blocklist)." },
+      { "field": "Signed / SignatureStatus", "value": "true / Valid", "whyItMatters": "The driver *is* validly signed — that's the point of BYOVD. A valid signature does not mean it's safe." },
+      { "field": "EDR heartbeat", "value": "goes silent", "whyItMatters": "Shortly after the load, the endpoint stops reporting. Sudden telemetry loss from a host is itself a signal." }
+    ],
+    "sampleLogLine": "EventID=6 ImageLoaded=C:\\Users\\bob\\AppData\\Local\\Temp\\vuln_driver.sys Signed=true SignatureStatus=Valid Hashes=SHA256=<hash>"
+  },
+  "detection": {
+    "format": "sigma",
+    "ruleTitle": "Kernel Driver Loaded From User-Writable Path (Possible BYOVD)",
+    "source": "Adapted from SigmaHQ (community)",
+    "sourceUrl": "https://github.com/SigmaHQ/sigma",
+    "license": "DRL-1.1",
+    "rule": "title: Kernel Driver Loaded From User-Writable Path (Possible BYOVD)\nlogsource:\n  product: windows\n  category: driver_load\ndetection:\n  selection:\n    ImageLoaded|contains:\n      - '\\Temp\\'\n      - '\\AppData\\'\n      - '\\Users\\Public\\'\n      - '\\Downloads\\'\n  condition: selection\nlevel: high",
+    "annotations": [
+      { "line": "category: driver_load", "explain": "Sigma's driver-load category maps to Sysmon Event ID 6, which records every kernel driver loaded along with its path, hash and signature." },
+      { "line": "ImageLoaded|contains:", "explain": "Match on the path the driver was loaded from." },
+      { "line": "'\\Temp\\' / '\\AppData\\' / '\\Users\\Public\\' / '\\Downloads\\'", "explain": "User-writable locations. Real drivers are installed by setup programs into system folders, so a .sys file loaded straight from Temp or AppData is suspicious." },
+      { "line": "(companion rule — hash match)", "explain": "Path checks miss a driver copied into System32 first. Pair this rule with a hash-based rule against a maintained known-vulnerable driver list. SigmaHQ publishes vulnerable-driver rules built from LOLDrivers." },
+      { "line": "(heuristic — telemetry loss)", "explain": "Also alert when an endpoint's EDR stops reporting unexpectedly. This is heuristic, because reboots and network outages look the same." }
+    ]
+  },
+  "falsePositives": [
+    "Hardware vendor utilities (overclocking, RGB, fan control, diagnostics) that unpack their driver to a temp folder before loading it.",
+    "Some installers that briefly load a driver from their extraction directory."
+  ],
+  "mitigation": {
+    "summary": "Stop vulnerable drivers from loading, and stop the security stack being switched off.",
+    "controls": [
+      "Enable HVCI / Memory Integrity (Virtualization-Based Security).",
+      "Enable the Microsoft Vulnerable Driver Blocklist (on by default with HVCI on recent Windows).",
+      "Enforce Secure Boot.",
+      "Turn on EDR tamper protection, and alert when an agent goes silent.",
+      "Limit local-admin rights — loading a driver requires them."
+    ]
+  },
+  "relatedSlugs": [],
+  "tags": ["byovd", "driver", "sysmon-6", "edr", "defense-evasion", "kernel"]
+}

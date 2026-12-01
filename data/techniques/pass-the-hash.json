@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "id": "T1550.002",
+  "slug": "pass-the-hash",
+  "title": "Pass-the-Hash",
+  "category": "active-directory",
+  "difficulty": "intermediate",
+  "orgId": null,
+  "attack": {
+    "tactic": "Lateral Movement",
+    "tacticId": "TA0008",
+    "attackUrl": "https://attack.mitre.org/techniques/T1550/002/",
+    "summary": "NTLM authentication proves you know the password's hash, not the password itself. So an attacker who has stolen an NTLM hash (from LSASS memory, the SAM database, or a dumped NTDS.dit) can log in to other machines with it directly — no cracking needed. A reused local-administrator hash lets one compromised machine become many.",
+    "representativeCommand": "nxc smb 10.0.0.5 -u Administrator -H <NTLM_HASH>",
+    "commandNote": "Illustrative / lab-only. Shown to explain the artifact, not for use against systems you don't own."
+  },
+  "artifact": {
+    "source": "Windows Security Event Log",
+    "primaryEvent": "4624 (An account was successfully logged on)",
+    "keyFields": [
+      { "field": "LogonType", "value": "3 (Network)", "whyItMatters": "Pass-the-hash over SMB/WMI shows up as a network logon on the target machine." },
+      { "field": "LogonProcessName / AuthenticationPackageName", "value": "NtLmSsp / NTLM", "whyItMatters": "The hash is only usable with NTLM. A privileged account logging on with NTLM in a domain that normally uses Kerberos stands out." },
+      { "field": "KeyLength", "value": "0", "whyItMatters": "SigmaHQ's rule uses a zero session-key length on the NTLM logon as a pass-the-hash indicator." },
+      { "field": "IpAddress / WorkstationName", "value": "<source host>", "whyItMatters": "The anomaly: an admin account arriving from a host it doesn't normally use (for example, a workstation logging on to other workstations)." }
+    ],
+    "sampleLogLine": "EventID=4624 LogonType=3 TargetUserName=Administrator LogonProcessName=NtLmSsp AuthenticationPackageName=NTLM KeyLength=0 IpAddress=10.0.0.77 WorkstationName=WS-077"
+  },
+  "detection": {
+    "format": "sigma",
+    "ruleTitle": "Pass the Hash Activity",
+    "source": "Adapted from SigmaHQ (community)",
+    "sourceUrl": "https://github.com/SigmaHQ/sigma",
+    "license": "DRL-1.1",
+    "rule": "title: Pass the Hash Activity\nlogsource:\n  product: windows\n  service: security\ndetection:\n  selection_logon3:\n    EventID: 4624\n    SubjectUserSid: 'S-1-0-0'\n    LogonType: 3\n    LogonProcessName: 'NtLmSsp'\n    KeyLength: 0\n  selection_logon9:\n    EventID: 4624\n    LogonType: 9\n    LogonProcessName: 'seclogo'\n  filter:\n    TargetUserName: 'ANONYMOUS LOGON'\n  condition: 1 of selection_* and not filter\nlevel: medium",
+    "annotations": [
+      { "line": "EventID: 4624", "explain": "Successful logons. Collect these on the target machines (workstations and servers), not only on DCs." },
+      { "line": "LogonType: 3 / LogonProcessName: 'NtLmSsp'", "explain": "A network logon authenticated with NTLM — the only protocol a raw hash works with." },
+      { "line": "KeyLength: 0", "explain": "An NTLM network logon with no session key. Together with the null SubjectUserSid, this is the pattern SigmaHQ associates with pass-the-hash." },
+      { "line": "LogonType: 9 / LogonProcessName: 'seclogo'", "explain": "'NewCredentials' logons (as used by runas /netonly-style hash injection) on the attacker's own machine." },
+      { "line": "TargetUserName: 'ANONYMOUS LOGON' (excluded)", "explain": "Anonymous NTLM sessions are common and harmless here, so they're filtered out." },
+      { "line": "(heuristic layer, not in the rule)", "explain": "The strongest signal is contextual: a privileged account doing NTLM logons from a host it doesn't normally use. That needs a baseline of normal account-to-host pairs in your SIEM. It's heuristic and needs tuning, so it isn't encoded in this rule." }
+    ]
+  },
+  "falsePositives": [
+    "Legacy systems and applications that still authenticate with NTLM.",
+    "Administrators legitimately using runas /netonly (LogonType 9).",
+    "IT management or vulnerability-scanning tools that authenticate over SMB with NTLM."
+  ],
+  "mitigation": {
+    "summary": "Make hashes hard to steal, unique per machine, and less useful on the network.",
+    "controls": [
+      "Enable Credential Guard to protect NTLM hashes in LSASS.",
+      "Deploy LAPS so every machine has a unique local-administrator password (one stolen hash ≠ every machine).",
+      "Restrict local-admin rights and reuse; deny network logon for local accounts where possible.",
+      "Reduce or disable NTLM where feasible; prefer Kerberos."
+    ],
+    "attackDefendRef": "ATT&CK M1026"
+  },
+  "relatedSlugs": ["llmnr-nbtns-poisoning", "kerberoasting", "as-rep-roasting"],
+  "tags": ["ntlm", "4624", "lateral-movement", "logon-type-3", "laps"]
+}

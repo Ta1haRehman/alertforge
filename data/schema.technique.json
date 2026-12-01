@@ -55,7 +55,7 @@
       "required": ["format", "rule", "annotations"],
       "additionalProperties": false,
       "properties": {
-        "format": { "enum": ["sigma", "yara", "suricata", "kql", "spl", "eql"] },
+        "format": { "enum": ["sigma", "yara", "suricata", "kql", "spl", "eql", "wireshark", "zeek"] },
         "ruleTitle": { "type": "string" },
         "source": { "type": "string" },
         "sourceUrl": { "type": "string", "format": "uri" },

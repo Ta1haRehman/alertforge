@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "T1110",
+  "slug": "wps-pin-attack",
+  "title": "WPS PIN / Pixie-Dust Attack",
+  "category": "wireless",
+  "difficulty": "beginner",
+  "orgId": null,
+  "attack": {
+    "tactic": "Credential Access",
+    "tacticId": "TA0006",
+    "attackUrl": "https://attack.mitre.org/techniques/T1110/",
+    "summary": "Wi-Fi Protected Setup lets a device join using an 8-digit PIN. The protocol checks the PIN in two halves and the last digit is a checksum, so only about 11,000 guesses are needed, not 100 million. Tools like reaver brute-force it online. On some vulnerable chipsets, 'Pixie-Dust' recovers the PIN offline in seconds from a single exchange. Once the PIN is known, the router hands over the WPA passphrase, however strong that passphrase is.",
+    "representativeCommand": "sudo reaver -i wlan0 -b <BSSID> -vv",
+    "commandNote": "Illustrative / lab-only. Shown to explain the artifact, not for use against networks you don't own."
+  },
+  "artifact": {
+    "source": "802.11 radio capture (monitor mode) / router logs",
+    "primaryEvent": "Repeated WPS (EAP-WSC) registration exchanges from one client",
+    "keyFields": [
+      { "field": "wps.message_type", "value": "0x04 (M1) … 0x0e (WSC_NACK)", "whyItMatters": "Each PIN guess is a new M1→M4 exchange ending in a NACK. Many in a row from one MAC is the brute force." },
+      { "field": "wps.ap_setup_locked", "value": "0x01", "whyItMatters": "Many routers lock WPS after repeated failures and advertise the lock in their beacons. Seeing the lock set is a sign someone has been guessing." },
+      { "field": "Router log", "value": "WPS PIN failures", "whyItMatters": "Routers that log WPS events show the failed attempts directly." }
+    ],
+    "sampleLogLine": "EAP  WPS M1 → M2 → M3 → M4 → WSC_NACK  STA=11:22:33:44:55:66  AP=aa:bb:cc:dd:ee:ff  (repeating every few seconds)"
+  },
+  "detection": {
+    "format": "wireshark",
+    "ruleTitle": "Repeated WPS Registration Attempts / WPS Lockout",
+    "source": "Original (community knowledge)",
+    "rule": "# Filter 1 — WPS registration attempts (one M1 per PIN guess)\nwps.message_type == 0x04 && wlan.bssid == aa:bb:cc:dd:ee:ff\n\n# Filter 2 — failed attempts\nwps.message_type == 0x0e\n\n# Filter 3 — the AP has locked WPS after failures\nwps.ap_setup_locked == 0x01",
+    "annotations": [
+      { "line": "wps.message_type == 0x04", "explain": "M1, the message that starts every WPS registration. A brute force produces one per PIN guess, so dozens from one client MAC is the signal. Legitimate WPS use is a single exchange." },
+      { "line": "wlan.bssid == aa:bb:cc:dd:ee:ff", "explain": "Scope the filter to your own AP (replace the placeholder BSSID)." },
+      { "line": "wps.message_type == 0x0e", "explain": "WSC_NACK — the registrar rejecting an exchange. Repeated NACKs are failed PIN halves." },
+      { "line": "wps.ap_setup_locked == 0x01", "explain": "The AP advertising that WPS is locked. Lockout is a defence, but if your AP locks itself, someone was probably guessing." },
+      { "line": "(Pixie-Dust caveat)", "explain": "Pixie-Dust needs only one exchange and does the rest offline, so it won't produce the repeated pattern. The only reliable defence is disabling WPS." }
+    ]
+  },
+  "falsePositives": [
+    "A user repeatedly pressing the WPS button or mistyping the PIN while pairing a printer or IoT device.",
+    "Client devices that probe WPS capabilities when scanning."
+  ],
+  "mitigation": {
+    "summary": "WPS is a legacy convenience feature with a fundamentally weak design — turn it off.",
+    "controls": [
+      "Disable WPS entirely, both PIN and push-button, and confirm the router really honours the setting.",
+      "Replace or update routers whose firmware can't fully disable WPS.",
+      "Keep a strong WPA2/WPA3 passphrase, but remember it gives no protection while WPS is on."
+    ]
+  },
+  "relatedSlugs": ["wpa2-handshake-crack", "deauthentication-flood"],
+  "tags": ["wifi", "wps", "reaver", "pixie-dust", "brute-force", "802.11"]
+}

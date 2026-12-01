@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "T1110.002",
+  "slug": "wpa2-handshake-crack",
+  "title": "WPA2 Handshake Capture & Offline Crack",
+  "category": "wireless",
+  "difficulty": "beginner",
+  "orgId": null,
+  "attack": {
+    "tactic": "Credential Access",
+    "tacticId": "TA0006",
+    "attackUrl": "https://attack.mitre.org/techniques/T1110/002/",
+    "summary": "When a client joins a WPA2-Personal network, it and the access point run a 4-way EAPOL handshake. An attacker in radio range passively records those frames, often after a deauth forces the client to reconnect. The handshake contains enough material to test password guesses, so the attacker cracks the passphrase offline (hashcat mode 22000) at full GPU speed, with nothing further sent to the network.",
+    "representativeCommand": "aircrack-ng -w rockyou.txt -b <BSSID> handshake-01.cap",
+    "commandNote": "Illustrative / lab-only. Shown to explain the artifact, not for use against networks you don't own."
+  },
+  "artifact": {
+    "source": "802.11 radio capture (monitor mode)",
+    "primaryEvent": "EAPOL 4-way handshake (Key messages 1–4)",
+    "keyFields": [
+      { "field": "eapol", "value": "4 frames (Message 1 of 4 … 4 of 4)", "whyItMatters": "A complete handshake in a capture is exactly what the attacker needs. Seeing it confirms that crackable material is on the air." },
+      { "field": "wlan.bssid", "value": "<target AP>", "whyItMatters": "Ties the handshake to one network." },
+      { "field": "Preceding deauth frames", "value": "wlan.fc.type_subtype == 0x0c", "whyItMatters": "Capturing the handshake is passive and the crack is offline, so both are silent. The deauth used to force a reconnect is usually the only thing a defender can see." }
+    ],
+    "sampleLogLine": "802.11 → EAPOL  Key (Message 1 of 4)  AP=aa:bb:cc:dd:ee:ff  STA=11:22:33:44:55:66"
+  },
+  "detection": {
+    "format": "wireshark",
+    "ruleTitle": "WPA2 Handshake on the Air + Forcing Deauth",
+    "source": "Original (community knowledge)",
+    "rule": "# Filter 1 — confirm a 4-way handshake is in the capture\neapol\n\n# Filter 2 — the detectable precursor: deauths aimed at the same AP\nwlan.fc.type_subtype == 0x0c && wlan.bssid == aa:bb:cc:dd:ee:ff",
+    "annotations": [
+      { "line": "eapol", "explain": "Shows every EAPOL frame. Four key messages between one AP and one client form a complete handshake. This is visibility, not an alert — legitimate clients produce handshakes every time they connect." },
+      { "line": "wlan.fc.type_subtype == 0x0c", "explain": "802.11 deauthentication frames. A burst of these right before a handshake is the classic sign that someone forced a reconnect to capture it." },
+      { "line": "wlan.bssid == aa:bb:cc:dd:ee:ff", "explain": "Scope the filter to your own AP's BSSID (replace the placeholder)." },
+      { "line": "(why there's no direct alert)", "explain": "The capture is passive (the attacker only listens) and cracking happens offline on the attacker's hardware. Neither leaves a trace on your network. Detection therefore depends on the deauth (see Deauthentication Flood), and prevention depends on the passphrase." }
+    ]
+  },
+  "falsePositives": [
+    "Normal client roaming and reconnects produce EAPOL handshakes all the time.",
+    "APs and controllers legitimately send occasional deauths (idle timeout, band steering, AP reboot)."
+  ],
+  "mitigation": {
+    "summary": "Make the captured material worthless, or stop exposing it at all.",
+    "controls": [
+      "Use a long, high-entropy passphrase (20+ random characters). Offline cracking becomes infeasible.",
+      "Move to WPA3-SAE. Its handshake doesn't expose material that can be cracked offline.",
+      "Enable 802.11w / PMF so forged deauths can't force the reconnect."
+    ],
+    "attackDefendRef": "ATT&CK M1027"
+  },
+  "relatedSlugs": ["deauthentication-flood", "evil-twin"],
+  "tags": ["wifi", "wpa2", "eapol", "handshake", "hashcat-22000", "802.11"]
+}

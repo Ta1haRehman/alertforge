@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "T1498",
+  "slug": "deauthentication-flood",
+  "title": "Deauthentication Flood",
+  "category": "wireless",
+  "difficulty": "beginner",
+  "orgId": null,
+  "attack": {
+    "tactic": "Impact",
+    "tacticId": "TA0040",
+    "attackUrl": "https://attack.mitre.org/techniques/T1498/",
+    "summary": "In WPA2 networks without Protected Management Frames, 802.11 management frames such as deauthentication and disassociation aren't authenticated. An attacker can forge them with the AP's or client's MAC address, and clients obey and drop off. A short burst forces a reconnect so the handshake can be captured (or a client lured to an evil twin). A sustained flood is a denial of service.",
+    "representativeCommand": "sudo aireplay-ng --deauth 50 -a <BSSID> wlan0",
+    "commandNote": "Illustrative / lab-only. Shown to explain the artifact, not for use against networks you don't own."
+  },
+  "artifact": {
+    "source": "802.11 radio capture (monitor mode) / WIDS",
+    "primaryEvent": "Burst of deauthentication (subtype 0x0c) / disassociation (0x0a) frames",
+    "keyFields": [
+      { "field": "wlan.fc.type_subtype", "value": "0x0c (deauth) / 0x0a (disassoc)", "whyItMatters": "Identifies the frame type being abused." },
+      { "field": "wlan.bssid", "value": "<target AP>", "whyItMatters": "Shows which network is under attack. The frames claim to come from the AP, but the AP didn't send them." },
+      { "field": "Frame rate", "value": "dozens–hundreds per second", "whyItMatters": "Legitimate deauths are occasional. A dense burst is the anomaly a WIDS alerts on." },
+      { "field": "wlan.fixed.reason_code", "value": "<reason>", "whyItMatters": "Many identical reason codes in quick succession support the case that the frames are forged rather than normal disconnects." }
+    ],
+    "sampleLogLine": "802.11 Deauthentication, SN=0, FN=0  BSSID=aa:bb:cc:dd:ee:ff  DA=ff:ff:ff:ff:ff:ff  Reason=7  (×64 in 1s)"
+  },
+  "detection": {
+    "format": "wireshark",
+    "ruleTitle": "Deauthentication / Disassociation Burst",
+    "source": "Original (community knowledge)",
+    "rule": "(wlan.fc.type_subtype == 0x0c || wlan.fc.type_subtype == 0x0a) && wlan.bssid == aa:bb:cc:dd:ee:ff",
+    "annotations": [
+      { "line": "wlan.fc.type_subtype == 0x0c", "explain": "Deauthentication frames — the main tool of the attack." },
+      { "line": "wlan.fc.type_subtype == 0x0a", "explain": "Disassociation frames, which some tools use too and which have the same effect." },
+      { "line": "wlan.bssid == aa:bb:cc:dd:ee:ff", "explain": "Scope the filter to your AP (replace the placeholder BSSID)." },
+      { "line": "(volume threshold — heuristic)", "explain": "A display filter only shows the frames. Whether it's an attack depends on rate. Use Statistics → I/O Graph, or a WIDS threshold, to flag bursts far above your normal baseline." }
+    ]
+  },
+  "falsePositives": [
+    "APs deauthenticating idle or roaming clients, band steering, or controller-driven load balancing.",
+    "AP reboots or firmware updates that disconnect all clients at once.",
+    "Enterprise WIPS legitimately containing a rogue AP by sending deauths."
+  ],
+  "mitigation": {
+    "summary": "Authenticate management frames so forged ones are ignored.",
+    "controls": [
+      "Enable 802.11w / Protected Management Frames (PMF). Management frames are cryptographically protected, so clients reject forged deauths.",
+      "Move to WPA3, which makes PMF mandatory.",
+      "Deploy a WIDS to alert on deauth floods. Note that PMF can't stop raw RF jamming."
+    ]
+  },
+  "relatedSlugs": ["wpa2-handshake-crack", "evil-twin"],
+  "tags": ["wifi", "deauth", "802.11", "802.11w", "pmf", "dos"]
+}

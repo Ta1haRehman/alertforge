@@ -34,7 +34,7 @@ export interface Technique {
     sampleLogLine?: string
   }
   detection: {
-    format: 'sigma' | 'yara' | 'suricata' | 'kql' | 'spl' | 'eql'
+    format: 'sigma' | 'yara' | 'suricata' | 'kql' | 'spl' | 'eql' | 'wireshark' | 'zeek'
     ruleTitle?: string
     source?: string
     sourceUrl?: string

@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "T1558.004",
+  "slug": "as-rep-roasting",
+  "title": "AS-REP Roasting",
+  "category": "active-directory",
+  "difficulty": "intermediate",
+  "orgId": null,
+  "attack": {
+    "tactic": "Credential Access",
+    "tacticId": "TA0006",
+    "attackUrl": "https://attack.mitre.org/techniques/T1558/004/",
+    "summary": "Normally Kerberos requires a client to prove it knows the password (pre-authentication) before the domain controller hands back an AS-REP. If an account has 'Do not require Kerberos preauthentication' set, anyone — even an unauthenticated attacker who only knows the username — can request an AS-REP for it. Part of that reply is encrypted with a key derived from the account's password, so the attacker cracks it offline (hashcat mode 18200) without ever touching the account again.",
+    "representativeCommand": "GetNPUsers.py corp.local/ -usersfile users.txt -no-pass -outputfile asrep.txt",
+    "commandNote": "Illustrative / lab-only. Shown to explain the artifact, not for use against systems you don't own."
+  },
+  "artifact": {
+    "source": "Windows Security Event Log",
+    "primaryEvent": "4768 (Kerberos authentication ticket (TGT) requested)",
+    "keyFields": [
+      { "field": "PreAuthType", "value": "0", "whyItMatters": "0 means the TGT was issued without pre-authentication. In a healthy domain almost every 4768 shows 2 (encrypted timestamp) or 15–17 (PKINIT); a 0 is the roastable request." },
+      { "field": "TargetUserName", "value": "<account without pre-auth>", "whyItMatters": "Identifies which account is exposed — and which one needs pre-auth turned back on and its password changed." },
+      { "field": "IpAddress", "value": "<requesting host>", "whyItMatters": "The source of the request; many 4768s with PreAuthType 0 from one host for different accounts suggests bulk roasting." },
+      { "field": "TicketEncryptionType", "value": "0x17 (RC4)", "whyItMatters": "Roasting tools often request RC4 because it is faster to crack; it strengthens the signal but is not required for the attack." }
+    ],
+    "sampleLogLine": "EventID=4768 TargetUserName=svc_backup PreAuthType=0 TicketEncryptionType=0x17 Status=0x0 IpAddress=::ffff:10.0.0.50"
+  },
+  "detection": {
+    "format": "sigma",
+    "ruleTitle": "Kerberos TGT Requested Without Pre-Authentication (AS-REP Roasting)",
+    "source": "Original (community knowledge)",
+    "rule": "title: Kerberos TGT Requested Without Pre-Authentication (AS-REP Roasting)\nlogsource:\n  product: windows\n  service: security\ndetection:\n  selection:\n    EventID: 4768\n    PreAuthType: '0'\n    Status: '0x0'\n  condition: selection\nlevel: high",
+    "annotations": [
+      { "line": "service: security", "explain": "Kerberos ticket events are written to the Security log on domain controllers — collect from every DC, not just one." },
+      { "line": "EventID: 4768", "explain": "Only look at TGT (AS) requests — the exchange AS-REP roasting abuses." },
+      { "line": "PreAuthType: '0'", "explain": "The core signal: the DC issued a ticket without the client proving it knows the password. This only happens for accounts with pre-auth disabled." },
+      { "line": "Status: '0x0'", "explain": "Keep only successful requests — a failed request returns no crackable material." }
+    ]
+  },
+  "falsePositives": [
+    "Legacy applications or devices that genuinely need pre-authentication disabled (rare; each one should be documented).",
+    "Some non-Windows Kerberos clients or appliances during misconfiguration."
+  ],
+  "mitigation": {
+    "summary": "Remove the exposed accounts and make any leaked material uncrackable.",
+    "controls": [
+      "Require Kerberos pre-authentication on all accounts; audit regularly for the DONT_REQ_PREAUTH flag.",
+      "Use strong (25+ char) passwords on any account that must keep pre-auth disabled.",
+      "Alert on 4768 events with PreAuthType 0."
+    ],
+    "attackDefendRef": "ATT&CK M1015, M1027"
+  },
+  "relatedSlugs": ["kerberoasting", "pass-the-hash"],
+  "tags": ["kerberos", "4768", "pre-authentication", "asrep"]
+}

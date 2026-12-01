@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "T1557",
+  "slug": "evil-twin",
+  "title": "Evil Twin / Rogue AP",
+  "category": "wireless",
+  "difficulty": "intermediate",
+  "orgId": null,
+  "attack": {
+    "tactic": "Credential Access",
+    "tacticId": "TA0006",
+    "attackUrl": "https://attack.mitre.org/techniques/T1557/",
+    "summary": "The attacker sets up an access point that broadcasts the same network name (ESSID) as a real one, often with a stronger signal and often after deauthing clients off the real AP. Devices and people trust the name, so they connect to the attacker. The attacker then shows a fake captive portal to harvest the Wi-Fi password or logins, or sits in the middle of the victim's traffic. It targets human trust, not the cryptography.",
+    "representativeCommand": "sudo airbase-ng -e \"Talha_Home\" -c 9 wlan0",
+    "commandNote": "Illustrative / lab-only. Shown to explain the artifact, not for use against networks you don't own."
+  },
+  "artifact": {
+    "source": "802.11 radio capture (monitor mode) / WIDS",
+    "primaryEvent": "Beacons for a known ESSID from an unexpected BSSID",
+    "keyFields": [
+      { "field": "wlan.ssid", "value": "<your network name>", "whyItMatters": "The clone advertises your exact network name." },
+      { "field": "wlan.bssid", "value": "<not on your AP inventory>", "whyItMatters": "A BSSID advertising your ESSID that isn't one of your access points is the core signal. Attackers can spoof the MAC too, so this alone isn't proof of safety." },
+      { "field": "Security / channel", "value": "differs from the real AP", "whyItMatters": "Clones often advertise open or different security, or a different channel, from the genuine network." },
+      { "field": "wlan.fixed.timestamp (TSF)", "value": "clock skew differs", "whyItMatters": "Each radio's clock drifts at a slightly different rate. Fingerprinting the beacon timestamps can tell the clone from the real hardware even when MAC and ESSID are both spoofed (Jana & Kasera, MobiCom 2008)." }
+    ],
+    "sampleLogLine": "802.11 Beacon  SSID=\"Talha_Home\"  BSSID=02:13:37:aa:bb:cc  Channel=9  Privacy=0   (inventory AP is aa:bb:cc:dd:ee:ff, Privacy=1)"
+  },
+  "detection": {
+    "format": "wireshark",
+    "ruleTitle": "Known ESSID From Unknown BSSID",
+    "source": "Original (community knowledge)",
+    "rule": "(wlan.fc.type_subtype == 0x08 || wlan.fc.type_subtype == 0x05) && wlan.ssid == \"Talha_Home\" && !(wlan.bssid == aa:bb:cc:dd:ee:ff)",
+    "annotations": [
+      { "line": "wlan.fc.type_subtype == 0x08 || wlan.fc.type_subtype == 0x05", "explain": "Beacons (0x08) and probe responses (0x05) — the frames an AP uses to advertise itself." },
+      { "line": "wlan.ssid == \"Talha_Home\"", "explain": "Only frames claiming to be your network (replace with your ESSID)." },
+      { "line": "!(wlan.bssid == aa:bb:cc:dd:ee:ff)", "explain": "Exclude your legitimate AP's BSSID (list every one you own). Anything left is a second radio using your name — investigate it." },
+      { "line": "(when the MAC is spoofed too)", "explain": "A careful attacker also clones the BSSID, so this filter shows nothing. Then compare the beacon timestamps (wlan.fixed.timestamp) over time. The clone's clock skew differs from the real hardware's (Jana & Kasera, MobiCom 2008). A WIDS can do this automatically." }
+    ]
+  },
+  "falsePositives": [
+    "New or replacement access points not yet added to the inventory.",
+    "Mesh nodes or range extenders that legitimately rebroadcast the same ESSID.",
+    "Common names (e.g. 'Guest', ISP defaults) used by unrelated nearby networks."
+  ],
+  "mitigation": {
+    "summary": "Make clients verify the network, not just trust its name.",
+    "controls": [
+      "Use WPA3-SAE. A clone without the password can't complete the handshake.",
+      "Enable 802.11w / PMF so forged deauths can't push clients onto the clone.",
+      "For enterprise Wi-Fi, use certificate-based 802.1X (EAP-TLS) and make clients validate the RADIUS server certificate.",
+      "Train users: never enter the Wi-Fi password or credentials into an unexpected captive portal."
+    ]
+  },
+  "relatedSlugs": ["wpa2-handshake-crack", "deauthentication-flood"],
+  "tags": ["wifi", "rogue-ap", "evil-twin", "mitm", "802.11", "clock-skew"]
+}

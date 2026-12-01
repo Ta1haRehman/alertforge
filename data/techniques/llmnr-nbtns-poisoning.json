@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "T1557.001",
+  "slug": "llmnr-nbtns-poisoning",
+  "title": "LLMNR / NBT-NS / mDNS Poisoning",
+  "category": "network",
+  "difficulty": "beginner",
+  "orgId": null,
+  "attack": {
+    "tactic": "Credential Access",
+    "tacticId": "TA0006",
+    "attackUrl": "https://attack.mitre.org/techniques/T1557/001/",
+    "summary": "When DNS can't resolve a name (a typo'd share, a stale mapped drive), Windows falls back to asking the whole local subnet via LLMNR (UDP 5355), NBT-NS (UDP 137) or mDNS (UDP 5353). Nothing verifies who answers. A tool like Responder replies 'that's me' to every such query, so the victim connects to the attacker and sends its NTLMv2 authentication — which the attacker cracks offline or relays to another server.",
+    "representativeCommand": "sudo responder -I eth0",
+    "commandNote": "Illustrative / lab-only. Shown to explain the artifact, not for use against networks you don't own."
+  },
+  "artifact": {
+    "source": "Network traffic (Zeek dns.log / packet capture)",
+    "primaryEvent": "LLMNR / NBT-NS response from a host that is not a legitimate resolver",
+    "keyFields": [
+      { "field": "Responder IP", "value": "<one host>", "whyItMatters": "A Windows host legitimately answers LLMNR only for its own name. One host answering for many different names is the poisoner." },
+      { "field": "Answered names", "value": "many distinct names", "whyItMatters": "Responder answers every query, so the set of names one host answers for grows quickly." },
+      { "field": "Follow-on traffic", "value": "inbound SMB/HTTP NTLM auth to the responder", "whyItMatters": "Right after the poisoned reply, the victim authenticates to the attacker — that's where the hash is captured." }
+    ],
+    "sampleLogLine": "ts=... id.orig_h=10.0.0.66 id.orig_p=5355 id.resp_h=10.0.0.23 proto=udp query=fileserv01 qtype_name=A answers=10.0.0.66"
+  },
+  "detection": {
+    "format": "zeek",
+    "ruleTitle": "Host Answering LLMNR For Many Names (Heuristic)",
+    "source": "Original (community knowledge)",
+    "rule": "@load base/frameworks/notice\n\nmodule LLMNRPoison;\n\nexport {\n    redef enum Notice::Type += { Multi_Name_Responder };\n    const name_threshold = 3 &redef;\n}\n\nglobal names_answered: table[addr] of set[string] &create_expire=10min;\n\nevent dns_A_reply(c: connection, msg: dns_msg, ans: dns_answer, a: addr)\n    {\n    local responder: addr;\n    if ( c$id$orig_p == 5355/udp )\n        responder = c$id$orig_h;\n    else if ( c$id$resp_p == 5355/udp )\n        responder = c$id$resp_h;\n    else\n        return;\n\n    if ( responder !in names_answered )\n        names_answered[responder] = set();\n    add names_answered[responder][to_lower(ans$query)];\n\n    if ( |names_answered[responder]| >= name_threshold )\n        NOTICE([$note=Multi_Name_Responder, $conn=c,\n                $msg=fmt(\"%s answered LLMNR for %d different names\", responder, |names_answered[responder]|),\n                $identifier=cat(responder)]);\n    }",
+    "annotations": [
+      { "line": "const name_threshold = 3 &redef;", "explain": "Heuristic threshold: a normal host answers only for its own name. Three or more distinct names from one host is suspicious. Tune it with `redef` for your network." },
+      { "line": "&create_expire=10min", "explain": "Only count names answered within a rolling 10-minute window, so the table doesn't grow forever." },
+      { "line": "event dns_A_reply(...)", "explain": "Zeek's DNS analyzer also parses LLMNR (UDP 5355), so every LLMNR answer fires this event." },
+      { "line": "if ( c$id$orig_p == 5355/udp ) ... else if ( c$id$resp_p == 5355/udp )", "explain": "Whichever side used port 5355 is the responder. Traffic that isn't LLMNR (normal DNS on 53) is ignored." },
+      { "line": "add names_answered[responder][to_lower(ans$query)];", "explain": "Record each distinct name this host claimed to be." },
+      { "line": "NOTICE([$note=Multi_Name_Responder, ...])", "explain": "Raise a Zeek notice. `$identifier` suppresses duplicates so one poisoner doesn't flood the notice log. This covers LLMNR only — NBT-NS (UDP 137) needs a similar check, or you can use Sysmon EventID 3 for UDP 5355/137 from hosts that aren't resolvers." }
+    ]
+  },
+  "falsePositives": [
+    "Hosts with several legitimate names (aliases, clustered or multi-homed servers) answering LLMNR for each one.",
+    "Authorised penetration tests or internal Responder use by the security team."
+  ],
+  "mitigation": {
+    "summary": "Turn off the fallback protocols so there's nothing to poison, and make captured auth useless for relay.",
+    "controls": [
+      "Disable LLMNR via Group Policy ('Turn off multicast name resolution').",
+      "Disable NetBIOS over TCP/IP via DHCP option or adapter settings. With working DNS, this usually has zero impact.",
+      "Enforce SMB signing to block NTLM relay; prefer Kerberos over NTLM where possible.",
+      "Use strong passwords so any captured NTLMv2 hashes resist offline cracking."
+    ],
+    "attackDefendRef": "ATT&CK M1042, M1037"
+  },
+  "relatedSlugs": ["pass-the-hash"],
+  "tags": ["llmnr", "nbt-ns", "mdns", "responder", "ntlm", "5355", "137"]
+}
